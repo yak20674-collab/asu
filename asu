@@ -1,0 +1,134 @@
+--[[
+    Violence District: Killer Veil System (Silent Aim Only)
+    Special Config for Killer Class / Playstyle
+    Compatible with Delta Executor (Mobile & PC)
+--]]
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = game:GetService("Workspace").CurrentCamera
+local Mouse = LocalPlayer:GetMouse()
+local RunService = game:GetService("RunService")
+
+--// Konfigurasi Khas Killer Veil
+local KillerConfig = {
+    SilentAim = true,    -- Mengaktifkan fungsi Silent Aim
+    TeamCheck = false,   -- Ubah ke true jika ingin mengabaikan faksi/teman sendiri
+    TargetPart = "Head", -- Bagian tubuh target utama (Head / HumanoidRootPart)
+    FOV = 140,           -- Ukuran radius deteksi serangan Killer
+    ShowFOV = true,      -- Menampilkan lingkaran sirkel bantuan
+    FOVColor = Color3.fromRGB(255, 0, 50) -- Warna Merah Khas Killer
+}
+
+--// Membuat Lingkaran FOV (Visual Indikator)
+local FOVCircle = Drawing.new("Circle")
+FOVCircle.Color = KillerConfig.FOVColor
+FOVCircle.Thickness = 1.5
+FOVCircle.Filled = false
+FOVCircle.Transparency = 0.7
+FOVCircle.Visible = KillerConfig.ShowFOV
+
+--// Fungsi Mencari Target Terdekat dari Posisi Kursor/Sentuhan Jari
+local function GetClosestPlayer()
+    local ClosestTarget = nil
+    local MaxDistance = KillerConfig.FOV
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild(KillerConfig.TargetPart) then
+            local Humanoid = player.Character:FindFirstChildOfClass("Humanoid")
+            if Humanoid and Humanoid.Health > 0 then
+                
+                -- Filter Cek Tim / Faksi
+                if KillerConfig.TeamCheck and player.Team == LocalPlayer.Team then continue end
+
+                local ScreenPosition, OnScreen = Camera:WorldToViewportPoint(player.Character[KillerConfig.TargetPart].Position)
+                if OnScreen then
+                    local Distance = (Vector2.new(Mouse.X, Mouse.Y) - Vector2.new(ScreenPosition.X, ScreenPosition.Y)).Magnitude
+                    if Distance < MaxDistance then
+                        MaxDistance = Distance
+                        ClosestTarget = player.Character
+                    end
+                end
+            end
+        end
+    end
+    return ClosestTarget
+end
+
+--// Update Lingkaran FOV Mengikuti Layar Sentuh / Kursor
+RunService.RenderStepped:Connect(function()
+    if KillerConfig.ShowFOV then
+        FOVCircle.Position = Vector2.new(Mouse.X, Mouse.Y)
+        FOVCircle.Radius = KillerConfig.FOV
+        FOVCircle.Visible = true
+    else
+        FOVCircle.Visible = false
+    end
+end)
+
+--// Killer Veil Method: Membelokkan Data Serangan / Hit Tanpa Lock Kamera
+local Namecall
+Namecall = hookmetamethod(game, "__namecall", function(Self, ...)
+    local Args = {...}
+    local Method = getnamecallmethod()
+
+    -- Mendeteksi Remote atau Raycast serangan senjata jarak dekat/jauh di Violence District
+    if KillerConfig.SilentAim and not checkcaller() then
+        if Method == "FindPartOnRayWithIgnoreList" or Method == "Raycast" or Method == "FireServer" then
+            local Target = GetClosestPlayer()
+            if Target and Target:FindFirstChild(KillerConfig.TargetPart) then
+                
+                -- Membelokkan data koordinat Vector3 atau CFrame secara instan ke kepala musuh
+                for i, arg in pairs(Args) do
+                    if typeof(arg) == "Vector3" then
+                        Args[i] = Target[KillerConfig.TargetPart].Position
+                    elseif typeof(arg) == "CFrame" then
+                        Args[i] = Target[KillerConfig.TargetPart].CFrame
+                    end
+                end
+                return Namecall(Self, unpack(Args))
+            end
+        end
+    end
+
+    return Namecall(Self, ...)
+end)
+
+--// MINI GUI KHAS KILLER (Sangat Ringan, Anti-Crash Delta Mobile)
+local ScreenGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local Title = Instance.new("TextLabel")
+local ToggleSilent = Instance.new("TextButton")
+
+ScreenGui.Parent = game:GetService("CoreGui")
+MainFrame.Size = UDim2.new(0, 150, 0, 90)
+MainFrame.Position = UDim2.new(0.05, 0, 0.3, 0) -- Berada di kiri layar agar tidak mengganggu analog HP
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 10, 10) -- Tema Hitam Kemerahan
+MainFrame.BorderSizePixel = 1
+MainFrame.Active = true
+MainFrame.Draggable = true -- Bisa kamu geser bebas di layar HP
+MainFrame.Parent = ScreenGui
+
+Title.Size = UDim2.new(1, 0, 0, 25)
+Title.Text = "Killer Veil v5"
+Title.TextColor3 = KillerConfig.FOVColor
+Title.BackgroundColor3 = Color3.fromRGB(35, 15, 15)
+Title.Font = Enum.Font.SourceSansBold
+Title.TextSize = 14
+Title.Parent = MainFrame
+
+ToggleSilent.Size = UDim2.new(0.9, 0, 0, 40)
+ToggleSilent.Position = UDim2.new(0.05, 0, 0.4, 0)
+ToggleSilent.Text = "Killer Aim: ON"
+ToggleSilent.BackgroundColor3 = Color3.fromRGB(150, 0, 20)
+ToggleSilent.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleSilent.Font = Enum.Font.SourceSans
+ToggleSilent.TextSize = 14
+ToggleSilent.Parent = MainFrame
+
+-- Logika Aktif / Nonaktif Fitur
+ToggleSilent.MouseButton1Click:Connect(function()
+    KillerConfig.SilentAim = not KillerConfig.SilentAim
+    ToggleSilent.Text = "Killer Aim: " .. (KillerConfig.SilentAim and "ON" or "OFF")
+    ToggleSilent.BackgroundColor3 = KillerConfig.SilentAim and Color3.fromRGB(150, 0, 20) or Color3.fromRGB(50, 50, 50)
+end)
